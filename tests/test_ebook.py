@@ -17,6 +17,7 @@ from tests.test_db import build_test_fic_info, build_test_fic_info_dict
 def test_export_version() -> None:
     assert ebook.export_version("fake-etype", "test-ebook-id-0") == 1
     assert ebook.export_version("epub", "test-ebook-id-0") == 2  # noqa: PLR2004
+    assert ebook.export_version("txt", "test-ebook-id-0") == 2  # noqa: PLR2004
 
     with oil.open() as db, db.cursor() as curs:
         curs.execute(
@@ -57,6 +58,18 @@ def test_metadata_string() -> None:
     meta0 = ebook.metadata_string(fi)
     assert "Updated: " in meta0
     assert " - 2 days  ago\n" in meta0
+
+
+def test_html_to_text() -> None:
+    html = (
+        "<h2>Title &amp; One</h2><p>Hello <em>world</em>!</p>"
+        "<ul><li>alpha</li><li>beta</li></ul><script>hidden()</script>"
+    )
+
+    text = ebook.html_to_text(html)
+
+    assert text == "Title & One\n\nHello world!\n\n* alpha\n\n* beta"
+    assert "hidden" not in text
 
 
 @pytest.mark.parametrize(
@@ -123,6 +136,7 @@ def test_build_export_path(url_id: str, expected: tuple[str, str]) -> None:
     [
         ("epub", "hashfoohash", ".epub"),
         ("html", "hashbarhash", ".zip"),
+        ("txt", "hashtxthash", ".txt"),
     ],
 )
 @pytest.mark.parametrize(("url_id", "expected"), EXPORT_PATH_TEST_CASES)
@@ -323,6 +337,37 @@ def test_create_epub(app: Flask) -> None:
     # TODO: epubcheck?
 
 
+def test_create_txt(app: Flask) -> None:
+    url_id = "test-ebook-id-6"
+    fi_dict = build_test_fic_info_dict(url_id)
+    fi = FicInfo.parse(fi_dict)
+    chapters = {
+        1: ax.Chapter(
+            1,
+            "first chapter",
+            "<h2>first chapter</h2><p>Once &amp; again.</p>",
+        ),
+        2: ax.Chapter(2, "second chapter", "<p>second body</p>"),
+    }
+
+    with app.app_context():
+        FicInfo.save(fi_dict)
+        fname, fhash = ebook.create_txt(fi, chapters)
+        text = Path(fname).read_text(encoding="utf-8")
+
+        assert Path(fname).is_file()
+        assert Path(fname).suffix == ".txt"
+        assert util.hash_file(fname) == fhash
+        assert "test title by test author" in text
+        assert "first chapter\n\nOnce & again." in text
+        assert text.count("first chapter") == 1
+        assert "second chapter\n\nsecond body" in text
+
+        fname_again, hash_again = ebook.create_txt(fi, chapters)
+        assert fname_again == fname
+        assert hash_again == fhash
+
+
 # TODO: test create_html_bundle, calls create_epub
 def test_create_html_bundle(app: Flask) -> None:
     chapters = {
@@ -410,6 +455,8 @@ def test_convert_epub(app: Flask) -> None:
 
     with pytest.raises(ebook.InvalidETypeError, match="invalid etype: not-an-etype"):
         ebook.convert_epub(fi, chapters, "not-an-etype")
+    with pytest.raises(ebook.InvalidETypeError, match="invalid etype: txt"):
+        ebook.convert_epub(fi, chapters, "txt")
 
     # TODO: see comment in test_create_epub
     with pytest.raises(RuntimeError, match="Working outside of application context"):

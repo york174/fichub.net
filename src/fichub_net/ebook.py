@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 import datetime
+from html.parser import HTMLParser
 import os
 import pathlib
 from pathlib import Path
@@ -29,24 +30,27 @@ DEFAULT_JANUS_PATH = "/home/fichub/fichub.net/janus.py"
 
 # total version is EXPORT_VERSION + EXPORT_TYPE_VERSIONS[etype]
 EXPORT_VERSION = 1
-EXPORT_TYPES = ["epub", "html", "mobi", "pdf"]
+EXPORT_TYPES = ["epub", "html", "mobi", "pdf", "txt"]
 EXPORT_TYPE_VERSIONS = {
     "epub": 1,
     "html": 1,
     "mobi": 0,
     "pdf": 0,
+    "txt": 1,
 }
 EXPORT_SUFFIXES = {
     "epub": ".epub",
     "html": ".zip",
     "mobi": ".mobi",
     "pdf": ".pdf",
+    "txt": ".txt",
 }
 EXPORT_MIMETYPES = {
     "epub": "application/epub+zip",
     "html": "application/zip",
     "mobi": "application/x-mobipocket-ebook",
     "pdf": "application/pdf",
+    "txt": "text/plain",
 }
 # TODO: the frontend should not have its own copy here
 EXPORT_DESCRIPTIONS = {
@@ -54,6 +58,7 @@ EXPORT_DESCRIPTIONS = {
     "html": "zipped HTML",
     "mobi": "MOBI",
     "pdf": "PDF",
+    "txt": "plain text (TXT)",
 }
 
 
@@ -63,6 +68,90 @@ class InvalidETypeError(Exception):
 
 class JanusError(Exception):
     pass
+
+
+class _PlainTextExtractor(HTMLParser):
+    _BLOCK_TAGS = frozenset(
+        {
+            "address",
+            "article",
+            "aside",
+            "blockquote",
+            "body",
+            "dd",
+            "div",
+            "dl",
+            "dt",
+            "fieldset",
+            "figcaption",
+            "figure",
+            "footer",
+            "form",
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "header",
+            "hr",
+            "li",
+            "main",
+            "nav",
+            "ol",
+            "p",
+            "pre",
+            "section",
+            "table",
+            "tr",
+            "ul",
+        }
+    )
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.ignored_tags: list[str] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        if tag in {"script", "style"}:
+            self.ignored_tags.append(tag)
+            return
+        if self.ignored_tags:
+            return
+        if tag in self._BLOCK_TAGS:
+            self.parts.append("\n\n")
+        if tag == "br":
+            self.parts.append("\n")
+        elif tag == "li":
+            self.parts.append("* ")
+        elif tag == "img":
+            alt = dict(attrs).get("alt")
+            if alt:
+                self.parts.append(alt)
+
+    def handle_endtag(self, tag: str) -> None:
+        if self.ignored_tags:
+            if tag == self.ignored_tags[-1]:
+                self.ignored_tags.pop()
+            return
+        if tag in self._BLOCK_TAGS:
+            self.parts.append("\n\n")
+
+    def handle_data(self, data: str) -> None:
+        if not self.ignored_tags:
+            self.parts.append(data)
+
+
+def html_to_text(content: str) -> str:
+    parser = _PlainTextExtractor()
+    parser.feed(content)
+    parser.close()
+    text = "".join(parser.parts).replace("\xa0", " ")
+    text = re.sub(r"[ \t\r\f\v]+", " ", text)
+    text = re.sub(r" *\n *", "\n", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    return text.strip()
 
 
 def export_version(etype: str, url_id: str) -> int:
@@ -226,10 +315,30 @@ def create_html_bundle(info: FicInfo, chapters: dict[int, Chapter]) -> tuple[Pat
     return finalize_export("html", info.id, ehash, tmp_fname)
 
 
+def create_txt(info: FicInfo, chapters: dict[int, Chapter]) -> tuple[Path, str]:
+    _, ehash = create_epub(info, chapters)
+    existing_export = find_existing_export("txt", info.id, ehash)
+    if existing_export is not None:
+        return existing_export
+
+    sections = [metadata_string(info).strip()]
+    for _, chapter in sorted(chapters.items()):
+        title = html_to_text(chapter.title)
+        content = html_to_text(chapter.content)
+        if title and not content.startswith(title):
+            content = f"{title}\n\n{content}".strip()
+        if content:
+            sections.append(content)
+
+    tmp_fname = random_temp_file(f"{info.id}.txt")
+    tmp_fname.write_text("\n\n".join(sections) + "\n", encoding="utf-8")
+    return finalize_export("txt", info.id, ehash, tmp_fname)
+
+
 def convert_epub(
     info: FicInfo, chapters: dict[int, Chapter], etype: str
 ) -> tuple[Path, str]:
-    if etype not in EXPORT_TYPES:
+    if etype not in {"mobi", "pdf"}:
         msg = f"convert_epub: invalid etype: {etype}"
         raise InvalidETypeError(msg)
 

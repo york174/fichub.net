@@ -1,18 +1,32 @@
 {% extends "layout.html" %}
 {% block content %}
-	<main>
-	<h1 class=c>FanFiction Export</h1>
-	<p>Enter a URL and click <span class=b>Export</span> to generate an EPUB
-		or download in an alternate format.
-	</p>
-	<form id=f action="/legacy/epub_export" method=get>
-		<label for=q class=h>Fic URL:</label>
-		<input type="text" size=60 name=q id=q placeholder="https://..." value="{{ request.args.get('q', '') }}" />
-		<br />
-		<button id=x onclick="epub()">Export</button>
-	</form>
-	<div id=i>
-		{%- if fixits is not none -%}
+	<header class=site-header>
+		<a class=brand href="/" aria-label="FicHub home">
+			<span class=brand-mark aria-hidden=true>F</span>
+			<span>FicHub</span>
+		</a>
+		<nav aria-label="Main navigation">
+			<a href="#about">About</a>
+			<a href="#sites">Supported sites</a>
+			<a href="#contact">Contact</a>
+		</nav>
+	</header>
+	<main class=hero>
+		<div class=hero-copy>
+			<p class=eyebrow>ACCESSIBLE READING, YOUR WAY</p>
+			<h1>Take your next story anywhere.</h1>
+			<p class=hero-description>Turn a supported fiction link into an EPUB you can read on your favorite device.</p>
+		</div>
+		<form id=f class=export-form action="/legacy/epub_export" method=get onsubmit="epub(); return false;">
+			<label for=q>Story URL</label>
+			<div class=form-row>
+				<input type="text" name=q id=q placeholder="https://..." autocomplete=url aria-describedby=url-hint value="{{ request.args.get('q', '') }}" />
+				<button id=x type=submit>Export EPUB</button>
+			</div>
+			<p id=url-hint class=form-hint>EPUB is the default. TXT and other formats may also be available after export.</p>
+		</form>
+		<div id=i class=results aria-live=polite aria-atomic=true>
+		{%- if fixits -%}
 		<p>
 		{%- for fixit in fixits -%}
 		{{fixit|safe}}<br/>
@@ -27,7 +41,7 @@
 			<p>This work is unavailable through FicHub. This may appear due to an
 			author request.</p>
 		{% elif fic_info is not none %}
-			<h1>{{ fic_info.title }} by {{ fic_info.author }}</h1>
+			<h2>{{ fic_info.title }} by {{ fic_info.author }}</h2>
 
 			{%- if (fic_info.description|striptags).strip()
 				!= fic_info.title ~ " by " ~ fic_info.author %}
@@ -48,7 +62,7 @@
 		{% endif %}
 	</div>
 	</main>
-	<section>
+	<section class=content-card>
 		{% if false %}
 		<div class='a c'>
 			<p><b>Attention:</b> One of FicHub's service providers is currently
@@ -116,12 +130,12 @@
 				to the site.</p>
 		</div>
 		{% endif %}
-		<h1 id=about>About</h1>
+		<h2 id=about>About FicHub</h2>
 		<p><a href=/>FicHub</a> is a growing set of accessibility tools for reading
 			fanfiction. After entering a URL and clicking <span class=b>Export</span>,
 			basic fic metadata and a link to download as a standard EPUB will
-			appear. Additionally, links to generate and download MOBI, PDF, or
-			Zipped HTML versions will show.</p>
+			appear. Additionally, links to generate and download plain text, MOBI,
+			PDF, or zipped HTML versions will show.</p>
 		<p>The EPUB format is recommended, as many EPUB readers have options to
 			change font, font size, colors, and have other options to enhance
 			readability. This includes the option to change to a dyslexia friendly
@@ -132,8 +146,8 @@
 		<a href='https://fic.ai/popular'>the popular page</a>.</p>
 		<p>Feel free to <a href=#contact>get in touch</a>.</p>
 
-		<h2 id=sites>Supported Sites</h2>
-		<ul>
+		<h3 id=sites>Supported sites</h3>
+		<ul class=site-list>
 			<li>SpaceBattles, SufficientVelocity, QuestionableQuesting (XenForo)</li>
 			<li>FanFiction.net, FictionPress</li>
 			<li>Archive Of Our Own</li>
@@ -143,8 +157,9 @@
 			<li>Worm, Ward</li>
 		</ul>
 
-		<h2>Partial support (or not tested recently):</h2>
-		<ul>
+		<h3>Partial support</h3>
+		<p>These sites may have limited support or have not been tested recently.</p>
+		<ul class="site-list site-list-muted">
 			<li>XenForo based sites (Bulbagarden Forums, The Fanfiction Forum,
 				Fanfic Paradise)</li>
 			<li>Fiction Alley</li>
@@ -155,7 +170,7 @@
 			<li>Harry Potter Fanfiction (archive from pre-revival)</li>
 		</ul>
 
-		<h2 id=help>If you run into issues</h2>
+		<h3 id=help>If you run into issues</h3>
 		<p>In order to be a good citizen of the web, FicHub caches content and
 			throttles the request rate on upstream sources. This means that some
 			fics may take a while to export. Better progress reporting is in the
@@ -166,7 +181,7 @@
 			like to request it to be refreshed immediately, please ask
 			<a href=#contact>in the discord or on IRC</a>.</p>
 
-		<h2 id=bookmarklet>Bookmarklet</h2>
+		<h3 id=bookmarklet>Bookmarklet</h3>
 		<p>A <a href='https://en.wikipedia.org/wiki/Bookmarklet'>bookmarklet</a>
 			is a small piece of code that can be saved as a bookmark to provide
 			extra functionality when clicked. While viewing a fic, click the FicHub
@@ -180,7 +195,7 @@
 		<p class=c><code>javascript:location.href='https://fichub.net/?b=1&amp;q='+encodeURIComponent(location.href)</code></p>
 
 	</section>
-<section>
+<section class=contact-card>
 {% include 'contact_frag.html' %}
 </section>
 {% endblock %}

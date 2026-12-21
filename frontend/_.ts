@@ -1,32 +1,56 @@
-function f() {
-	return <HTMLFormElement>document.getElementById('f');
+type ExportType = 'epub' | 'html' | 'mobi' | 'pdf' | 'txt';
+
+interface ExportResponse {
+	error?: number | string;
+	err?: number | string;
+	epub_url?: string;
+	html_url?: string;
+	mobi_url?: string;
+	pdf_url?: string;
+	txt_url?: string;
+	urls?: Partial<Record<ExportType, string>>;
+	notes?: string[];
+	info?: string;
+	urlId?: string;
+	fixits?: string[];
+	msg?: string;
 }
-function x() {
-	return <HTMLButtonElement>document.getElementById('x');
+
+interface Window {
+	epub: typeof epub;
 }
-function q() {
-	let qe = (<HTMLInputElement>document.getElementById('q'));
+
+function x(): HTMLButtonElement | null {
+	const button = document.getElementById('x');
+	return button instanceof HTMLButtonElement ? button : null;
+}
+function q(): string {
+	const element = document.getElementById('q');
+	const qe = element instanceof HTMLInputElement ? element : null;
 	if(!qe) return '';
 	return qe.value;
 }
-function info() {
+function info(): HTMLElement | null {
 	return document.getElementById('i');
 }
 function working() {
-	info().innerHTML = '<p class=w>Working <img class=l src="/img/loading.gif"></p>';
+	const element = info();
+	if (element) {
+		element.innerHTML = '<p class=w>Working <img class=l src="/img/loading.gif"></p>';
+	}
 }
-function contentEncode(str) {
+function contentEncode(str: string): string {
 	var p = document.createElement("p");
 	p.textContent = str;
 	return p.innerHTML;
 }
-function repeat(str, cnt) {
+function repeat(str: string, cnt: number): string {
 	let res = '';
 	for (let i = 0; i < cnt; ++i)
 		res += str;
 	return res;
 }
-function buildCodeBlockContent(str) {
+function buildCodeBlockContent(str: string): string {
 	str = contentEncode(str);
 	let lines = str.split('\n');
 	let ret = '';
@@ -36,7 +60,7 @@ function buildCodeBlockContent(str) {
 	}
 	return ret;
 }
-function error(msg, r, obj) {
+function error(msg: string, r?: XMLHttpRequest, obj?: ExportResponse | null) {
 	console.log('uh-oh');
 	if (obj && obj.fixits && obj.fixits.length > 0) {
 		for (let i = 0; i < obj.fixits.length; ++i) {
@@ -47,19 +71,22 @@ function error(msg, r, obj) {
 	msg = '<p>' + msg + '</p>';
 
 	if (obj) {
-		if ('msg' in obj) {
+		if (typeof obj.msg === 'string') {
 			msg += '<p><code>msg: ' + buildCodeBlockContent(obj.msg) + '\n</code></p>';
 		}
-		msg += '<p><code>' + buildCodeBlockContent(JSON.stringify(obj, null, 2)) + '</code></p>';
+		msg += '<p><code>' + buildCodeBlockContent(JSON.stringify(obj, null, 2) || '') + '</code></p>';
 	} else if (r) {
 		msg += '<p><code>' + buildCodeBlockContent(r.responseText) + '</code></p>';
 	}
 
-	info().innerHTML = msg;
+	const element = info();
+	if (element) {
+		element.innerHTML = msg;
+	}
 }
 
-function extractUrls(res) {
-	let urls = {};
+function extractUrls(res: ExportResponse): Partial<Record<ExportType, string>> {
+	const urls: Partial<Record<ExportType, string>> = {};
 	if (res.epub_url && res.epub_url.length)
 		urls['epub'] = res.epub_url;
 	if (res.html_url && res.html_url.length)
@@ -68,11 +95,13 @@ function extractUrls(res) {
 		urls['mobi'] = res.mobi_url;
 	if (res.pdf_url && res.pdf_url.length)
 		urls['pdf'] = res.pdf_url;
+	if (res.txt_url && res.txt_url.length)
+		urls['txt'] = res.txt_url;
 
 	if (!res.urls)
 		return urls;
 
-	let types = ['epub', 'html', 'mobi', 'pdf'];
+	const types: ExportType[] = ['epub', 'html', 'mobi', 'pdf', 'txt'];
 	for (let i = 0; i < types.length; ++i) {
 		if (res.urls[types[i]]) {
 			urls[types[i]] = res.urls[types[i]];
@@ -81,7 +110,7 @@ function extractUrls(res) {
 	return urls;
 }
 
-function explodeNewlines(str) {
+function explodeNewlines(str: string): string {
 	while(str.indexOf('\n') >= 0) {
 		str = str.replace('\n', '<br/>');
 	}
@@ -89,20 +118,25 @@ function explodeNewlines(str) {
 }
 
 function epub() {
-	if(x().disabled)
+	const button = x();
+	if (!button || button.disabled)
 		return;
-	x().disabled = true;
+	button.disabled = true;
 	console.log('epub');
 	working();
 	var exportReq = new XMLHttpRequest();
 	exportReq.addEventListener("load", function () {
 		try {
-			var res = JSON.parse(this.responseText);
+			const res: ExportResponse | null = JSON.parse(this.responseText);
 			if (!res
 					|| ('error' in res && res.error != 0)
 					|| ('err' in res && res.err != 0)) {
-				x().disabled = false;
+				button.disabled = false;
 				return error('an error ocurred :(', this, res);
+			}
+			if (typeof res.info !== 'string') {
+				button.disabled = false;
+				return error("response was not valid :/", this, res);
 			}
 			let urls = extractUrls(res);
 			let htmlRes = '';
@@ -122,24 +156,27 @@ function epub() {
 			if ('pdf' in urls) {
 				htmlRes += '<p><a href="' + urls['pdf'] + '">Download as PDF (may take time to start)</a></p>';
 			}
+			if ('txt' in urls) {
+				htmlRes += '<p><a href="' + urls['txt'] + '">Download as plain text (TXT)</a></p>';
+			}
 			if (res.urlId && res.urlId.length) {
 				htmlRes += '<p><a href="/fic/' + res.urlId + '">Shareable link to this export</a></p>'
 			}
-			info().innerHTML = htmlRes;
+			const element = info();
+			if (element) {
+				element.innerHTML = htmlRes;
+			}
 		} catch (e) {
-			x().disabled = false;
+			button.disabled = false;
 			return error("response was not valid :/", this, null);
 		}
-		x().disabled = false;
+		button.disabled = false;
 	});
-	var data = null;
-	let id = null;
-	try {
-		let params = (new URL(<string><unknown>document.location)).searchParams;
-		if(params.get("q") === q()) {
-			id = params.get("id");
-		}
-	} catch(error) {
+	const data: string | null = null;
+	let id: string | null = null;
+	const params = new URLSearchParams(window.location.search);
+	if(params.get("q") === q()) {
+		id = params.get("id");
 	}
 	let path = '/api/v0/epub?q=' + encodeURIComponent(q());
 	if(id) {
@@ -149,16 +186,13 @@ function epub() {
 	exportReq.send(data);
 }
 
-window['epub'] = epub;
+window.epub = epub;
 
 window.onload = setup;
 function setup() {
 	if(navigator.userAgent.indexOf('ooglebot') >= 0) { return; }
 	if(navigator.userAgent.indexOf('BingPreview') >= 0) { return; }
 	if(navigator.userAgent.indexOf('bingbot/') >= 0) { return; }
-	if(f()) {
-		f().action = 'javascript:void(0);';
-	}
 	if(q()) { epub(); }
 }
 

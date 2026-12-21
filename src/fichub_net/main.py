@@ -270,6 +270,8 @@ def create_export(
         return ebook.create_epub(meta, chapters)
     if etype == "html":
         return ebook.create_html_bundle(meta, chapters)
+    if etype == "txt":
+        return ebook.create_txt(meta, chapters)
     if etype in ["mobi", "pdf"]:
         return ebook.convert_epub(meta, chapters, etype)
 
